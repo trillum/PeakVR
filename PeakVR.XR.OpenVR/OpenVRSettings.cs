@@ -133,7 +133,10 @@ namespace Unity.XR.OpenVR
             settings = OpenVRSettings.s_Settings;
 
             if (settings == null && create)
+            {
                 settings = OpenVRSettings.CreateInstance<OpenVRSettings>();
+                OpenVRSettings.s_Settings = settings;
+            }
 
             return settings;
         }
@@ -161,8 +164,9 @@ namespace Unity.XR.OpenVR
             {
                 newPath = null;
             }
-            
-            return false;
+
+            ActionManifestFileRelativeFilePath = newPath;
+            return !string.Equals(oldPath, newPath, StringComparison.Ordinal);
         }
         
         public static OpenVRSettings s_Settings;

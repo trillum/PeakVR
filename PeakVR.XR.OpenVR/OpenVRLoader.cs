@@ -139,7 +139,7 @@ namespace Unity.XR.OpenVR
 #if UNITY_INPUT_SYSTEM
             //InputLayoutLoader.RegisterInputLayouts();
 #endif
-            
+            SetUserDefinedSettings(BuildUserDefinedSettings());
             CreateSubsystem<XRDisplaySubsystemDescriptor, XRDisplaySubsystem>(s_DisplaySubsystemDescriptors, "OpenVR Display");
 
             var result = GetInitializationResult();
@@ -158,6 +158,36 @@ namespace Unity.XR.OpenVR
             callback(0);
 
             return displaySubsystem != null && inputSubsystem != null;
+        }
+
+        private UserDefinedSettings BuildUserDefinedSettings()
+        {
+            var xrSettings = OpenVRSettings.GetSettings();
+            string actionManifestPath = xrSettings?.ActionManifestFileRelativeFilePath;
+            if (string.IsNullOrWhiteSpace(actionManifestPath))
+            {
+                actionManifestPath = Path.Combine(Application.streamingAssetsPath, OpenVRSettings.StreamingAssetsFolderName, "actions.json");
+            }
+            else if (!Path.IsPathRooted(actionManifestPath))
+            {
+                actionManifestPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", actionManifestPath));
+            }
+
+            string editorAppKey = xrSettings?.EditorAppKey;
+            if (string.IsNullOrWhiteSpace(editorAppKey))
+            {
+                editorAppKey = xrSettings?.GenerateEditorAppKey();
+            }
+
+            return new UserDefinedSettings
+            {
+                stereoRenderingMode = xrSettings?.GetStereoRenderingMode() ?? (ushort)OpenVRSettings.StereoRenderingModes.MultiPass,
+                initializationType = xrSettings?.GetInitializationType() ?? (ushort)OpenVRSettings.InitializationTypes.Scene,
+                mirrorViewMode = (ushort)(xrSettings?.GetMirrorViewMode() ?? OpenVRSettings.MirrorViewModes.Right),
+                editorAppKey = editorAppKey,
+                actionManifestPath = actionManifestPath,
+                applicationName = GetEscapedApplicationName()
+            };
         }
 
         private string GetEscapedApplicationName()

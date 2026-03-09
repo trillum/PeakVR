@@ -4,7 +4,7 @@ using UnityEngine.XR.Management;
 
 namespace PeakVR.XR
 {
-    public class VRHaptics : MonoBehaviour
+    public class Haptics
     {
         public static void PulseController(XRNode node, float amplitude, float duration)
         {

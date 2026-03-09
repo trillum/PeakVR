@@ -1,4 +1,8 @@
-﻿using System;
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Reflection;
+using UnityEngine.XR.OpenXR.Features;
 using Unity.XR.OpenVR;
 using UnityEngine;
 using UnityEngine.XR.Management;
@@ -13,7 +17,6 @@ public class Loaders
         protected override XRLoader CreateLoader()
         {
             OpenVRLoader openVRLoader = ScriptableObject.CreateInstance<OpenVRLoader>();
-            openVRLoader.Initialize();
             OpenVRSettings settings = OpenVRSettings.GetSettings();
             if (settings == null)
             {
@@ -23,18 +26,108 @@ public class Loaders
             settings.EditorAppKey = "uuvr";
             settings.InitializationType = OpenVRSettings.InitializationTypes.Scene;
             settings.StereoRenderingMode = OpenVRSettings.StereoRenderingModes.MultiPass;
-            settings.SetMirrorViewMode(OpenVRSettings.MirrorViewModes.Right);
+            settings.ActionManifestFileRelativeFilePath = Path.Combine("StreamingAssets", OpenVRSettings.StreamingAssetsFolderName, "actions.json");
+            settings.MirrorView = OpenVRSettings.MirrorViewModes.Right;
             return openVRLoader;
         }
     }
 
     public class XrPluginOpenXrToggler : XrPluginToggler
     {
+        private static readonly string[] InteractionProfileTypeNames =
+        {
+            "UnityEngine.XR.OpenXR.Features.Interactions.OculusTouchControllerProfile",
+            "UnityEngine.XR.OpenXR.Features.Interactions.ValveIndexControllerProfile",
+            "UnityEngine.XR.OpenXR.Features.Interactions.HTCViveControllerProfile",
+            "UnityEngine.XR.OpenXR.Features.Interactions.MicrosoftMotionControllerProfile",
+            "UnityEngine.XR.OpenXR.Features.Interactions.KHRSimpleControllerProfile"
+        };
+
         protected override XRLoader CreateLoader()
         {
+            ConfigureOpenXrSettings();
             OpenXRLoader result = ScriptableObject.CreateInstance<OpenXRLoader>();
-            OpenXRSettings.Instance.renderMode = OpenXRSettings.RenderMode.MultiPass;
             return result;
+        }
+
+        private static void ConfigureOpenXrSettings()
+        {
+            OpenXRSettings settings = OpenXRSettings.Instance;
+            settings.renderMode = OpenXRSettings.RenderMode.MultiPass;
+
+            FieldInfo featuresField = typeof(OpenXRSettings).GetField("features", BindingFlags.Instance | BindingFlags.NonPublic);
+            if (featuresField == null)
+            {
+                throw new MissingFieldException(typeof(OpenXRSettings).FullName, "features");
+            }
+
+            var configuredFeatures = new List<OpenXRFeature>();
+            if (featuresField.GetValue(settings) is OpenXRFeature[] existingFeatures)
+            {
+                foreach (OpenXRFeature feature in existingFeatures)
+                {
+                    if (feature != null && !configuredFeatures.Exists(candidate => candidate.GetType() == feature.GetType()))
+                    {
+                        configuredFeatures.Add(feature);
+                    }
+                }
+            }
+
+            int addedProfiles = 0;
+            foreach (string typeName in InteractionProfileTypeNames)
+            {
+                Type profileType = FindFeatureType(typeName);
+                if (profileType == null)
+                {
+                    Debug.LogWarning($"OpenXR interaction profile type not found: {typeName}");
+                    continue;
+                }
+
+                OpenXRFeature feature = configuredFeatures.Find(candidate => candidate.GetType() == profileType);
+                if (feature == null)
+                {
+                    feature = ScriptableObject.CreateInstance(profileType) as OpenXRFeature;
+                    if (feature == null)
+                    {
+                        Debug.LogWarning($"Failed to instantiate OpenXR interaction profile: {typeName}");
+                        continue;
+                    }
+
+                    feature.hideFlags = HideFlags.DontSave;
+                    configuredFeatures.Add(feature);
+                }
+
+                feature.enabled = true;
+                addedProfiles++;
+            }
+
+            if (addedProfiles == 0)
+            {
+                Debug.LogWarning("No OpenXR interaction profiles were configured. Controller input is unlikely to work.");
+            }
+
+            featuresField.SetValue(settings, configuredFeatures.ToArray());
+        }
+
+        private static Type FindFeatureType(string fullTypeName)
+        {
+            Assembly assembly = typeof(OpenXRSettings).Assembly;
+            Type featureType = assembly.GetType(fullTypeName, throwOnError: false);
+            if (featureType != null)
+            {
+                return featureType;
+            }
+
+            string shortName = fullTypeName[(fullTypeName.LastIndexOf('.') + 1)..];
+            foreach (Type candidate in assembly.GetTypes())
+            {
+                if (candidate.Name == shortName && typeof(OpenXRFeature).IsAssignableFrom(candidate))
+                {
+                    return candidate;
+                }
+            }
+
+            return null;
         }
     }
 
@@ -53,7 +146,7 @@ public class Loaders
             _managerSetings.InitializeLoaderSync();
             if (_managerSetings.activeLoader == null)
             {
-                throw new Exception("Cannot initialize OpenXR Loader. Maybe The VR headset wasn't ready?");
+                throw new Exception($"Cannot initialize {ModConfig.PreferredVrApi.Value} loader. Maybe the VR headset or runtime wasn't ready?");
             }
 
             return true;
@@ -62,16 +155,13 @@ public class Loaders
         protected override bool EnableVr()
         {
             _managerSetings.StartSubsystems();
-            bool flag = _managerSetings.activeLoader.Initialize();
-            bool flag2 = _managerSetings.activeLoader.Start();
-            return flag && flag2;
+            return _managerSetings.activeLoader != null;
         }
 
         protected override bool DisableVr()
         {
-            bool flag = _managerSetings.activeLoader.Stop();
-            bool flag2 = _managerSetings.activeLoader.Deinitialize();
-            return flag && flag2;
+            _managerSetings.StopSubsystems();
+            return true;
         }
 
         protected abstract XRLoader CreateLoader();
