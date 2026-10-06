@@ -149,6 +149,8 @@ public class PeakVRCore : MonoBehaviour
                 mainMenuCanvas.transform.localScale = new Vector3(0.01f, 0.01f, 0.01f);
                 var vignette = mainMenuCanvas.transform.Find("Vignette ");
                 vignette.gameObject.SetActive(false);
+                trackingRoot.transform.position = new Vector3(352.5851f, 481.2683f, 167.2153f);
+                trackingRoot.transform.rotation = Quaternion.Euler(356.7415f, 2.7997f, 0.178f);
             }
         }
     }

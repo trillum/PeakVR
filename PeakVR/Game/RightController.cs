@@ -1,4 +1,5 @@
 ﻿using System;
+using PeakVR.Common;
 using PeakVR.XR;
 using UnityEngine;
 using UnityEngine.XR;
@@ -32,14 +33,18 @@ public class RightController : MonoBehaviour
         {
             if (right.TryGetFeatureValue(CommonUsages.devicePosition, out Vector3 rightPos))
             {
-                transform.position = cam.transform.position + cam.transform.rotation * rightPos;
+                // transform.position = cam.transform.position + cam.transform.rotation * rightPos;
                 Debug.Log(rightPos);
+                transform.position = PeakVRCore.Instance.trackingRoot.transform.position
+                                     + PeakVRCore.Instance.trackingRoot.transform.rotation
+                                     * rightPos;
             }
 
             if (right.TryGetFeatureValue(CommonUsages.deviceRotation, out Quaternion rightRot))
             {
-                transform.rotation = cam.transform.rotation * rightRot;
+                // transform.rotation = cam.transform.rotation * rightRot;
                 Debug.Log(rightRot);
+                transform.rotation = PeakVRCore.Instance.trackingRoot.transform.rotation * rightRot;
             }
         }
     }
