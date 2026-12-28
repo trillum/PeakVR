@@ -11,7 +11,7 @@ public static class PluginInfo
 {
     public const string PluginName = "PeakVR";
     public const string PluginGuid = "peakvr";
-    public const string PluginVersion = "1.5.0";
+    public const string PluginVersion = "0.3.8";
 }
 
 [BepInPlugin(PluginInfo.PluginGuid, PluginInfo.PluginName, PluginInfo.PluginVersion)]
