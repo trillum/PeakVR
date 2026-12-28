@@ -1,0 +1,17 @@
+PeakVR - PEAK in VR
+===================
+
+1. You need BepInEx 5. If your PEAK folder already has a "BepInEx" folder in it, you have it.
+   To find the PEAK folder: in Steam, right-click PEAK > Manage > Browse local files.
+
+2. Drag the "plugins" folder from this zip onto the "BepInEx" folder.
+   If Windows asks, let it merge the folders and replace files.
+
+3. Turn on your headset (start SteamVR, or connect Quest Link) and start PEAK.
+   The first time, PeakVR sets itself up and asks you to start PEAK once more. That's it!
+
+Press Y on the left controller for PEAK's menu. Every control is listed there, under Settings > VR Controls.
+
+To remove it, delete the "PeakVR" folder inside "BepInEx\plugins".
+
+Other mods can clash with PeakVR. If something looks broken, try without them first.
