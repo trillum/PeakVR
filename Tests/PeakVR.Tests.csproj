@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+    <!-- Runs the parts of PeakVR that don't need the game: see README.md -->
+    <PropertyGroup>
+        <OutputType>Exe</OutputType>
+        <TargetFramework>net10.0</TargetFramework>
+        <RootNamespace>PeakVR.Tests</RootNamespace>
+        <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    </PropertyGroup>
+
+    <!-- The mod's own code, built against UnityMaths.cs instead of Unity, which only works inside a game. -->
+    <ItemGroup>
+        <Compile Include="..\PeakVR\Game\ArmSolver.cs" Link="Mod\ArmSolver.cs" />
+        <Compile Include="..\PeakVR\Game\StepWalker.cs" Link="Mod\StepWalker.cs" />
+        <Compile Include="..\PeakVR\Game\HangingBody.cs" Link="Mod\HangingBody.cs" />
+        <Compile Include="..\PeakVR\Game\SolidHand.cs" Link="Mod\SolidHand.cs" />
+        <Reference Include="..\Libs\Bepinex\Mono.Cecil.dll" />
+    </ItemGroup>
+
+</Project>

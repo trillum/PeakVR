@@ -1,63 +1,37 @@
-﻿using System;
-using System.IO;
-using System.Reflection;
+using System;
 using System.Runtime.InteropServices;
-using BepInEx.Logging;
+using System.Threading.Tasks;
+using UnityEngine;
 
-namespace PeakVR
+namespace PeakVR;
+
+public static class Utils
 {
-    public class Utils
+    private const uint InformationIcon = 0x40;
+    private const uint BringToFront = 0x10000;
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern int MessageBox(IntPtr window, string text, string caption, uint type);
+
+    /// <summary>Shows a Windows message box without freezing the game behind it.</summary>
+    /// <param name="closed">Called from another thread once the player has answered.</param>
+    public static void ShowMessage(string text, Action closed = null) =>
+        Task.Run(() =>
+        {
+            MessageBox(IntPtr.Zero, text, PluginInfo.PluginName, InformationIcon | BringToFront);
+            closed?.Invoke();
+        });
+
+    public static Vector3 Flat(this Vector3 v) => new(v.x, 0f, v.z);
+
+    public static Vector3 WithY(this Vector3 v, float y) => new(v.x, y, v.z);
+
+    /// <summary>Blend factor for smoothing that behaves the same at every frame rate.</summary>
+    public static float Smooth(float rate, float deltaTime) => 1f - Mathf.Exp(-rate * deltaTime);
+
+    public static float SmoothStep01(float t)
     {
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        public static extern int MessageBox(
-            IntPtr hWnd,
-            string text,
-            string caption,
-            uint type);
-        
-        public static void ShowNotification(string title, string content)
-        {
-            
-        }
-
-        public static ManualLogSource CreateLogSource(string name)
-        {
-            ManualLogSource logSource = new(name);
-            BepInEx.Logging.Logger.Sources.Add(logSource);
-            return logSource;
-        }
-        
-        public static byte[] GetResource(string resourceName)
-        {
-            var asm = Assembly.GetExecutingAssembly();
-
-            using (Stream stream = asm.GetManifestResourceStream(resourceName))
-            {
-                if (stream == null)
-                    throw new Exception($"Resource '{resourceName}' not found!");
-
-                // Read all bytes
-                using (MemoryStream ms = new MemoryStream())
-                {
-                    stream.CopyTo(ms);
-                    return ms.ToArray();
-                }
-            }
-        }
-        
-        public static string GetResourceAsString(string resourceName)
-        {
-            var asm = Assembly.GetExecutingAssembly();
-            using (Stream stream = asm.GetManifestResourceStream(resourceName))
-            {
-                if (stream == null)
-                    throw new Exception($"Resource '{resourceName}' not found!");
-
-                using (StreamReader reader = new StreamReader(stream))
-                {
-                    return reader.ReadToEnd();
-                }
-            }
-        }
+        t = Mathf.Clamp01(t);
+        return t * t * (3f - 2f * t);
     }
 }

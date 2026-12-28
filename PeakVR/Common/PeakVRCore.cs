@@ -1,162 +1,124 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Reflection;
 using PeakVR.Game;
+using PeakVR.Network;
+using PeakVR.UI;
 using PeakVR.XR;
 using UnityEngine;
-using UnityEngine.InputSystem.XR;
-using UnityEngine.SceneManagement;
-using UnityEngine.XR;
-using InputDevice = UnityEngine.InputSystem.InputDevice;
 
 namespace PeakVR.Common;
 
+/// <summary>Runs PeakVR's per-frame work ahead of PEAK's own scripts.</summary>
+[DefaultExecutionOrder(-100)]
 public class PeakVRCore : MonoBehaviour
 {
-    public static PeakVRCore Instance;
-    
-    public GameObject trackingRoot;
-    public GameObject headHolder;
-    
-    private readonly KeyCode _toggleVrKey = KeyCode.F3;
-    private readonly KeyCode _toggleMirrorKey = KeyCode.F4;
-    
-    private Loaders.VrTogglerManager? _vrTogglerManager;
-    
-    public static void Create() { new GameObject("PeakVRManager").AddComponent<PeakVRCore>(); }
-    
-    private void Awake()
+    private static volatile bool quit;
+    private bool startVR;
+
+    /// <summary>Closes PEAK from the main thread, which is the only one Unity listens to.</summary>
+    public static void QuitSoon() => quit = true;
+
+    public static void Create(bool startVR)
     {
-        Instance = this;
-        SceneManager.sceneLoaded += OnSceneLoaded;
-        Application.onBeforeRender += OnBeforeRenderUpdate;
-        DontDestroyOnLoad(gameObject);
+        var host = new GameObject("PeakVR") { hideFlags = HideFlags.HideAndDontSave };
+        DontDestroyOnLoad(host);
+        host.AddComponent<PeakVRCore>().startVR = startVR;
+        host.AddComponent<PeakVRLateCore>();
+        // Also for players on a flat screen, who still get to see everyone else's hands.
+        host.AddComponent<HandSync>();
     }
-    
-    private void OnDestroy()
-    {
-        Debug.Log("PeakVRManager has been destroyed. This shouldn't have happened.");
-        Application.Quit();
-    }
-    
+
     private void Start()
     {
-        // _refreshRateProperty = (Type.GetType("UnityEngine.XR.XRDevice, UnityEngine.XRModule") ?? Type.GetType("UnityEngine.XR.XRDevice, UnityEngine.VRModule") ?? Type.GetType("UnityEngine.VR.VRDevice, UnityEngine.VRModule") ?? Type.GetType("UnityEngine.VR.VRDevice, UnityEngine"))?.GetProperty("refreshRate");
-        // _vrUi = UuvrBehaviour.Create<VrUiManager>(((Component)this).transform);
-        // _thingDisabler = UuvrBehaviour.Create<ThingDisabler>(((Component)this).transform);
-        _vrTogglerManager = new Loaders.VrTogglerManager();
-        Controllers.Refresh();
-        SetPositionTrackingEnabled(positionTrackingEnabled: false);
-        
-        // // create Origin
-        // GameObject xrOriginGO = new GameObject("XR Origin");
-        //
-        // // create Camera Offset
-        // GameObject cameraOffsetGO = new GameObject("Camera Offset");
-        // cameraOffsetGO.transform.SetParent(xrOriginGO.transform);
-        // cameraOffsetGO.transform.localPosition = Vector3.zero;
-        //
-        // // add camera to offset
-        // Camera.main.transform.parent = cameraOffsetGO.transform;
+        if (!startVR || !VRSession.Start())
+            return;
+        VRRig.Initialize();
+        VirtualGamepad.Enable();
+        Application.onBeforeRender += BeforeRender;
     }
-    
+
+    private void OnApplicationQuit() => VRSession.Stop();
+
     private void Update()
     {
-        if (Input.GetKeyDown(_toggleVrKey))
+        if (quit)
         {
-            _vrTogglerManager?.ToggleVr();
+            quit = false;
+            Application.Quit();
         }
-        
-        // if (Input.GetKeyDown(_toggleMirrorKey))
-        // {
-        //     gameObject.GetComponent<DisplayMirror>().enabled =
-        //         !gameObject.GetComponent<DisplayMirror>().enabled;
-        // }
-        
-        if (SceneManager.GetActiveScene().name == "Title")
-        {
-            var cam = Camera.main;
-            if (cam != null)
-            {
-                cam.transform.localRotation = Hmd.GetRotation();
-                cam.transform.localPosition = Hmd.GetPosition();
-            }
-        }
-        // else
-        // {
-        //     var cam = Camera.main;
-        //     if (cam != null)
-        //     {
-        //         cam.transform.localRotation = Hmd.GetRotation();
-        //         cam.transform.localPosition = Hmd.GetPosition();
-        //     }
-        // }
 
-        var devices = new List<UnityEngine.XR.InputDevice>();
-        InputDevices.GetDevices(devices);
+        VRSession.Update();
+        if (!VRSession.Running)
+            return;
 
-        foreach (var d in devices)
-            Debug.Log($"Device: {d.name} | {d.characteristics}");
-        // UpdatePhysicsRate();
+        RopeSwing.Restore();
+        VRRig.MeasurePlayer();
+        VRBody.Tick();
+        VRLocomotion.UpdateTurning();
+        Character character = Character.localCharacter;
+        if (!character || !character._refsInitialized)
+            return;
+        VRRig.CountSteps(character);
+        VRInteraction.Tick(character);
+        VRClimber.Tick(character);
     }
-    
-    private static void SetPositionTrackingEnabled(bool positionTrackingEnabled)
-    {
-        Type type = Type.GetType("UnityEngine.XR.InputTracking, UnityEngine.XRModule") ?? Type.GetType("UnityEngine.XR.InputTracking, UnityEngine.VRModule") ?? Type.GetType("UnityEngine.VR.InputTracking, UnityEngine.VRModule") ?? Type.GetType("UnityEngine.VR.InputTracking, UnityEngine");
-        if (type != null)
-        {
-            PropertyInfo property = type.GetProperty("disablePositionalTracking");
-            if (property != null)
-            {
-                property.SetValue(null, !positionTrackingEnabled, null);
-            }
-            else
-            {
-                Debug.LogWarning((object)"Failed to get property disablePositionalTracking");
-            }
-        }
-        else
-        {
-            Debug.LogWarning((object)"Failed to get type UnityEngine.XR.InputTracking");
-        }
-    }
-    
-    private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
-    {
-        if (mode == LoadSceneMode.Single)
-        {
-            trackingRoot = new GameObject("TrackingRoot");
-            trackingRoot.transform.position = Camera.main.transform.position;
-            trackingRoot.transform.rotation = Camera.main.transform.rotation;
-        
-            headHolder = new GameObject("HeadHolder");
-            headHolder.transform.parent = trackingRoot.transform;
-            Camera.main.transform.parent = headHolder.transform;
-            
-            var leftController = new GameObject("LeftController").AddComponent<LeftController>();
-            var rightController = new GameObject("RightController").AddComponent<UIPointer>().gameObject
-                .AddComponent<RightController>();
-            leftController.transform.parent = trackingRoot.transform;
-            rightController.transform.parent = trackingRoot.transform;
-            
-            new GameObject("DisplayMirror").AddComponent<DisplayMirror>();
 
-            if (scene.name == "Title")
-            {
-                var mainMenuCanvas = GameObject.Find("MainMenu").transform.Find("Canvas").GetComponent<Canvas>();
-                mainMenuCanvas.renderMode = RenderMode.WorldSpace;
-                mainMenuCanvas.transform.position = new Vector3(98.678f, 244.1552f, 253.7102f);
-                mainMenuCanvas.transform.localScale = new Vector3(0.01f, 0.01f, 0.01f);
-                var vignette = mainMenuCanvas.transform.Find("Vignette ");
-                vignette.gameObject.SetActive(false);
-                trackingRoot.transform.position = new Vector3(352.5851f, 481.2683f, 167.2153f);
-                trackingRoot.transform.rotation = Quaternion.Euler(356.7415f, 2.7997f, 0.178f);
-            }
-        }
-    }
-    
-    private void OnBeforeRenderUpdate()
+    private void FixedUpdate()
     {
-            
+        Character character = Character.localCharacter;
+        if (VRSession.Running && character && character._refsInitialized)
+            VRRig.CountSteps(character);
+    }
+
+    /// <summary>Uses the newest head pose right before drawing, which is what keeps the world still when you turn.</summary>
+    private static void BeforeRender()
+    {
+        if (!VRSession.Running)
+            return;
+        VRInput.PollPoses();
+        VRRig.Apply();
+        VRAvatar.Place();
+        VRHands.Place();
+        VRWrist.Place(out _);
+        VRBackpack.Place(0f);
+        if (Character.localCharacter)
+            VRItems.PlaceHeldItem(Character.localCharacter);
+        VRPackSlots.Place();
+        VRBelt.Place();
+    }
+}
+
+/// <summary>The half that has to run after PEAK's own scripts.</summary>
+[DefaultExecutionOrder(1000)]
+public class PeakVRLateCore : MonoBehaviour
+{
+    private void FixedUpdate()
+    {
+        Character character = Character.localCharacter;
+        if (!VRSession.Running || !character || !character._refsInitialized)
+            return;
+        VRClimber.FixedTick(character);
+        VRRig.BeforePhysics(character);
+    }
+
+    private void LateUpdate()
+    {
+        if (!VRSession.Running)
+            return;
+        VRCameras.Tick();
+        RopeSwing.Tick(Time.deltaTime);
+        Character character = Character.localCharacter;
+        VRHands.Update(character);
+        if (character)
+            VRItems.PlaceHeldItem(character);
+        VRBackpack.Place(Time.deltaTime);
+        VRBackpack.ShowSlots(character);
+        VRBinoculars.Tick();
+        VRScreenEffects.Tick();
+        VRWrist.Tick();
+        VRBelt.Tick(character);
+        VRPrompts.Tick();
+        VRHighlight.Tick(character);
+        VRCanvases.Tick();
+        VRPointer.Tick();
+        ModWarning.Tick();
     }
 }

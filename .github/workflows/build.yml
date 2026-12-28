@@ -1,0 +1,45 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Test arms, walking, weight and hands
+        run: dotnet run --project Tests -- arms walking weight hands
+
+      - name: Prepare PEAK's code
+        run: .\Tools\Publicize.ps1
+
+      - name: Build the mod
+        run: .\Tools\Install.ps1 -Zip
+
+      - name: Check that it fits PEAK
+        run: dotnet run --project Tests -- patches
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PeakVR
+          path: PeakVR/bin/Package
+          if-no-files-found: error

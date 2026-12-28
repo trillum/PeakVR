@@ -1,19 +1,21 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
     <PropertyGroup>
-        <TargetFramework>netstandard2.0</TargetFramework>
-        <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
-        <LangVersion>9</LangVersion>
+        <TargetFramework>netstandard2.1</TargetFramework>
+        <LangVersion>10</LangVersion>
+        <GameDir Condition="'$(GameDir)' == ''">Z:\SteamLibrary\steamapps\common\PEAK</GameDir>
     </PropertyGroup>
 
     <ItemGroup>
-      <Reference Include="BepInEx">
-        <HintPath>..\..\..\..\..\Program Files (x86)\Steam\steamapps\common\PEAK\BepInEx\core\BepInEx.dll</HintPath>
-      </Reference>
+        <Reference Include="..\Libs\Bepinex\BepInEx.dll;..\Libs\Bepinex\Mono.Cecil.dll" Private="false" />
+        <!-- Unity only looks for VR plugins inside PEAK_Data, so the patcher carries them and puts them there. -->
+        <EmbeddedResource Include="..\PeakVR\Resources\Peak_Data\Plugins\x86_64\UnityOpenXR.dll" LogicalName="Plugins/x86_64/UnityOpenXR.dll" />
+        <EmbeddedResource Include="..\PeakVR\Resources\Peak_Data\Plugins\x86_64\openxr_loader.dll" LogicalName="Plugins/x86_64/openxr_loader.dll" />
+        <EmbeddedResource Include="..\PeakVR\Resources\Peak_Data\UnitySubsystems\UnityOpenXR\UnitySubsystemsManifest.json" LogicalName="UnitySubsystems/UnityOpenXR/UnitySubsystemsManifest.json" />
     </ItemGroup>
 
-    <ItemGroup>
-      <PackageReference Include="AssetsTools.NET" Version="2.0.9" />
-    </ItemGroup>
+    <Target Name="InstallPatcher" AfterTargets="Build" Condition="Exists('$(GameDir)\BepInEx')">
+        <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(GameDir)\BepInEx\patchers\PeakVR" SkipUnchangedFiles="true" />
+    </Target>
 
 </Project>
